@@ -1149,6 +1149,9 @@
           "menu-settings.conf"
         ],
         "executable": [
+          "bin/easyrpg-app-bridge",
+          "bin/easyrpg-ds-bridge",
+          "launch-game.sh",
           "launch.sh",
           "install.sh",
           "uninstall.sh",

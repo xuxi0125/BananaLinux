@@ -340,17 +340,32 @@ def ons(install, change):
     change(settings, prefs.encode())
 
 
-EASY_VERSION = b"0.7.1"
-# Only changed files from the patched CN 0.6.4 payload may be replaced.
-EASY_064 = {
-    "VERSION": "20c121886eb4f762044c6507745f6494525432ac22b41f5a73a8e5bf15b8b90e",
-    "assets/THIRD_PARTY.md": "890b5db5e62de7dc6adf894f5b1287a47e5be1eff7abf5dadaa6b1ed9eda3ae4",
-    "easyrpg-menu.py": "9113df6537913605857429033e83d6055575f626e9500f586d0d8636902f5f06",
-    "easyrpg-picker.py": "bee17b63c10e8412e8d770ad8886ee3ad4deabe19640bae7d19a58640e509c64",
-    "langpick.py": "89b689f8ddadaa819267a6bd9c567d80dccd966ef5203fbec8fd0a713ae8216f",
-    "launch-game.sh": "22bd8f9aff44b628a317e49f34188881e051728aa740c215cc584c425e3dcdb9",
-    "runtime/core-info.txt": "b39a8033a55e68472c085ca92a8b3fd5970ded7b66eb9b66bce0456dde5b2df9",
-    "runtime/easyrpg_libretro.so": "79c56272a9a8cdce3ea33b02e3bf29d64959b0c71acd29356c1db037ab55275d"
+EASY_VERSION = b"0.8.0"
+EASY_BRIDGES = ("bin/easyrpg-app-bridge", "bin/easyrpg-ds-bridge")
+# Changes relative to each patched CN payload. Only exact old copies may be replaced.
+EASY_LEGACY = {
+    "0.6.4": {
+        "VERSION": "20c121886eb4f762044c6507745f6494525432ac22b41f5a73a8e5bf15b8b90e",
+        "assets/THIRD_PARTY.md": "890b5db5e62de7dc6adf894f5b1287a47e5be1eff7abf5dadaa6b1ed9eda3ae4",
+        "easyrpg-menu.py": "9113df6537913605857429033e83d6055575f626e9500f586d0d8636902f5f06",
+        "easyrpg-picker.py": "bee17b63c10e8412e8d770ad8886ee3ad4deabe19640bae7d19a58640e509c64",
+        "langpick.py": "89b689f8ddadaa819267a6bd9c567d80dccd966ef5203fbec8fd0a713ae8216f",
+        "launch-game.sh": "22bd8f9aff44b628a317e49f34188881e051728aa740c215cc584c425e3dcdb9",
+        "launch.sh": "c2341cb17f8e38f79958cb2b773686960e27e24b4fd99c7f52faa81d63593ad4",
+        "runtime/core-info.txt": "b39a8033a55e68472c085ca92a8b3fd5970ded7b66eb9b66bce0456dde5b2df9",
+        "runtime/easyrpg_libretro.so": "79c56272a9a8cdce3ea33b02e3bf29d64959b0c71acd29356c1db037ab55275d"
+    },
+    "0.7.1": {
+        "VERSION": "902311c7bb38fa1658ff403def6158ee7378fe9d6e2e284fa1c38735c31bd30b",
+        "assets/THIRD_PARTY.md": "1c1efcb546ab8656dc24b6233cb443f0eff2deed3f025133d945a23f3eddeff8",
+        "bin/owned-files.py": "1f20b821723d3512c202d7630d6f8b96d60a5bd0c94175a6fd53d71178e8a918",
+        "easyrpg-menu.py": "7932d1c6533245c784f71cd28bb2d13ed3de1354b50d8d499da7d67415184980",
+        "easyrpg-picker.py": "64b4e77ae0cd3848c21d39aefaa64f1c8d7065c7d74e5dc4132d5040056c1717",
+        "launch-game.sh": "f6e567657324859f3fbc20cfd939af6403f0534e5b8c53077d0aecaad5db7358",
+        "launch.sh": "c2341cb17f8e38f79958cb2b773686960e27e24b4fd99c7f52faa81d63593ad4",
+        "runtime/core-info.txt": "ca647223d7d29df2da051900ca3f4e0ba2548c8b48f301bfdf83258073fd43cf",
+        "runtime/easyrpg_libretro.so": "d80987d204a67eb7a6893663451412e57168eeb430a8b54cb85afc5f081b6215"
+    }
 }
 EASY_TILE = b'#!/bin/sh\nexec /data/store/apps/easyrpg/launch.sh "$@"\n'
 EASY_SECTION = """[easyrpg]
@@ -377,7 +392,7 @@ def easy_state():
             return "external"
         return None
     # The Store replaces the launcher and VERSION. Never reclaim its installation.
-    if ((app / "store-remove.sh").exists() or script not in (None, EASY_TILE) or (version is not None and version.strip() not in (EASY_VERSION, b"0.6.4"))
+    if ((app / "store-remove.sh").exists() or script not in (None, EASY_TILE) or (version is not None and version.strip() != EASY_VERSION and version.strip().decode() not in EASY_LEGACY)
             or (sections and (len(sections) != 1 or EASY_SECTION not in systems))):
         return "external"
     return "managed"
@@ -396,12 +411,13 @@ def easyrpg(install, change):
     text = (read(systems) or b"").decode()
     core = DATA / "retroarch/cores/easyrpg_libretro.so"
     runtime = source / "runtime/easyrpg_libretro.so"
-    legacy = state == "managed" and (read(app / "VERSION") or b"").strip() == b"0.6.4"
+    legacy = EASY_LEGACY.get((read(app / "VERSION") or b"").strip().decode(), {})
     owned_core = read(marker) == b"with-core" or not core.exists()
     if install:
-        for name in ("banana_ui.py", "easyrpg-menu.py", "easyrpg-picker.py", "launch.sh", "launch-game.sh",
+        for name in (*EASY_BRIDGES, "banana_appds.py", "gameinfo.py", "assets/gameinfo.json",
+                     "runtime/lib/libfmt.so.8", "banana_ui.py", "easyrpg-menu.py", "easyrpg-picker.py", "launch.sh", "launch-game.sh",
                      "bin/commit-cache.py", "assets/gbk_table.bin", "runtime/easyrpg_libretro.so"):
-            if not (source / name).is_file():
+            if not (source / name).is_file() or not (source / name).stat().st_size:
                 raise FileNotFoundError(name)
         if core.exists() and not core.stat().st_size:
             raise ValueError("empty EasyRPG core")
@@ -421,7 +437,7 @@ def easyrpg(install, change):
     # The native launcher uses -L with an absolute path. No global core setting,
     # theme changes or standalone installer on every launch.
     for path in source.rglob("*"):
-        if not path.is_file() or path.name in ("install.sh", "uninstall.sh"):
+        if not path.is_file() or path.name in ("install.sh", "uninstall.sh", "store-remove.sh"):
             continue
         dest = app / path.relative_to(source)
         if path == runtime:
@@ -431,11 +447,12 @@ def easyrpg(install, change):
         payload = path.read_bytes()
         previous = read(dest)
         if (previous is not None and previous != payload
-                and not (legacy and EASY_064.get(str(path.relative_to(source))) == hashlib.sha256(previous).hexdigest())):
+                and not (legacy.get(str(path.relative_to(source))) == hashlib.sha256(previous).hexdigest())):
             if install:
                 raise ValueError("preserve modified file: " + str(dest))
             continue
-        change(dest, payload if install else None, 0o755 if path.suffix == ".sh" else 0o644)
+        executable = path.suffix == ".sh" or str(path.relative_to(source)) in EASY_BRIDGES
+        change(dest, payload if install else None, 0o755 if executable else 0o644)
     change(systems, text.encode())
     change(marker, (b"with-core" if owned_core else b"app-only") if install else None)
     change(TILES / "EasyRPG.sh", EASY_TILE if install else None, 0o755)

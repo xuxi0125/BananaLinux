@@ -61,11 +61,13 @@ class Card(unittest.TestCase):
             import shutil
             shutil.copytree(os.environ["EASYRPG_FIXTURE"], src)
         else:
-            for name in ("banana_ui.py", "easyrpg-menu.py", "easyrpg-picker.py", "launch.sh", "launch-game.sh",
+            for name in ("bin/easyrpg-app-bridge", "bin/easyrpg-ds-bridge", "store-remove.sh",
+                         "banana_appds.py", "gameinfo.py", "assets/gameinfo.json", "runtime/lib/libfmt.so.8",
+                         "banana_ui.py", "easyrpg-menu.py", "easyrpg-picker.py", "launch.sh", "launch-game.sh",
                          "bin/commit-cache.py", "assets/gbk_table.bin", "runtime/easyrpg_libretro.so"):
                 (src / name).parent.mkdir(parents=True, exist_ok=True)
                 (src / name).write_bytes(b"payload")
-            (src / "VERSION").write_text("0.7.1\n")
+            (src / "VERSION").write_text("0.8.0\n")
         return self.data / "store/apps/easyrpg"
 
     def test_easy_lifecycle(self):
@@ -79,6 +81,9 @@ class Card(unittest.TestCase):
             self.assertEqual(self.g["easy_state"](), "managed")
             self.assertTrue(os.access(tile, os.X_OK))
             self.assertTrue(os.access(app / "launch-game.sh", os.X_OK))
+            self.assertFalse((app / "store-remove.sh").exists())
+            for exe in ("easyrpg-app-bridge", "easyrpg-ds-bridge"):
+                self.assertTrue(os.access(app / "bin" / exe, os.X_OK))
             self.assertEqual(systems.read_text().count("[easyrpg]"), 1)
             self.assertIn("launch-game.sh %ROM%", systems.read_text())
             self.assertTrue(core.is_file())
@@ -96,10 +101,13 @@ class Card(unittest.TestCase):
     def test_easy_upgrade(self):
         app = self.easy_fixture()
         self.main("add", "easyrpg")
-        (app / "VERSION").write_bytes(b"0.6.4\n")
+        for version in ("0.6.4", "0.7.1"):
+            (app / "VERSION").write_text(version + "\n")
+            self.main("add", "easyrpg")
+            self.assertEqual((app / "VERSION").read_text().strip(), "0.8.0")
         (app / "ui-lang.conf").write_text("zh")
         self.main("add", "easyrpg")
-        self.assertEqual((app / "VERSION").read_text().strip(), "0.7.1")
+        self.assertEqual((app / "VERSION").read_text().strip(), "0.8.0")
         self.assertEqual((app / "ui-lang.conf").read_text(), "zh")
         (app / "store-remove.sh").touch()
         self.assertEqual(self.g["easy_state"](), "external")
@@ -113,6 +121,24 @@ class Card(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.main(action, "easyrpg")
         self.assertEqual((app / "VERSION").read_text(), "0.7.0")
+
+    def test_easy_missing_bridge(self):
+        app = self.easy_fixture()
+        (self.share / "easyrpg/bin/easyrpg-app-bridge").unlink()
+        with self.assertRaises(FileNotFoundError):
+            self.main("add", "easyrpg")
+        self.assertFalse(app.exists())
+
+    def test_easy_custom_core(self):
+        app = self.easy_fixture()
+        core = self.data / "retroarch/cores/easyrpg_libretro.so"
+        core.parent.mkdir(parents=True)
+        core.write_bytes(b"private")
+        self.main("add", "easyrpg")
+        (app / "VERSION").write_text("0.7.1\n")
+        self.main("add", "easyrpg")
+        self.main("del", "easyrpg")
+        self.assertEqual(core.read_bytes(), b"private")
 
     def test_easy_rollback(self):
         app = self.easy_fixture()

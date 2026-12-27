@@ -1,4 +1,4 @@
-Preserve CN save caches, SD2 discovery and managed core ownership.
+Preserve CN save caches, SD2 discovery, private libraries and core ownership.
 Upstream: Not applicable (BananaOS CN integration)
 
 --- a/apps/easyrpg/bin/unpack-zip.py
@@ -90,14 +90,36 @@ Upstream: Not applicable (BananaOS CN integration)
      printf '解包游戏，请稍候…\n' > "$D/bin/.unpack.status" 2>/dev/null
      if ! python3 "$D/bin/unpack-zip.py" "$g" "$CACHE"; then
          return 1
+@@ -161,12 +156,10 @@
+ fi
+
+ export HOME=/data/retroarch XDG_CONFIG_HOME=/data/retroarch
+-# v0.8.0 双屏核心为动态链接，运行库由安装器放在 /data/retroarch/lib（受 SHA-256
+-# 归属台账保护）；显式导出库路径，确保 RetroArch 在任意入口（商店游戏面板、
+-# 系统原生货架）都能加载核心。
++# Load the packaged core dependencies without modifying shared RetroArch libraries.
+ # BANANA_DUALSCREEN=1 启用 /dev/shm/easyrpg-menu：核心把 RPG Maker 菜单/战斗信息
+ # 发布到该共享内存，并从中读取触摸坐标。
+-export LD_LIBRARY_PATH="/data/retroarch/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
++export LD_LIBRARY_PATH="$D/runtime/lib:/data/retroarch/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+ export BANANA_DUALSCREEN=1
+
+ # 纯 app 双屏桥接（参考 PocketMZ：不修改系统前端、不刷系统分区）：
 --- a/apps/easyrpg/launch.sh
 +++ b/apps/easyrpg/launch.sh
-@@ -3,7 +3,7 @@
+@@ -3,14 +3,7 @@
  # 装核心/注册系统后打开选择器；选择器里按 Y → 开中文设置面板，
  # 面板关闭后自动回到选择器（不碰 RetroArch 英文菜单）。
  D=/data/store/apps/easyrpg
--[ -f "$D/install.sh" ] && sh "$D/install.sh" >/dev/null 2>&1
-+# BananaOS CN installs both the shelf and the core transactionally.
+-# Normal launch: skip the idempotent installer when core, user RetroArch cfg
+-# and system registration are already in place (saves ~1 s on every app open).
+-# Store install / upgrade / missing-core recovery still runs install.sh.
+-if [ ! -f /data/retroarch/cores/easyrpg_libretro.so ] || \
+-   [ ! -f /data/retroarch/retroarch.cfg ] || \
+-   ! grep -q '^\[easyrpg\]' /data/banana/systems.conf 2>/dev/null; then
+-    [ -f "$D/install.sh" ] && sh "$D/install.sh" >/dev/null 2>&1
+-fi
++# The CN wizard owns shelf registration and core installation.
 
  # 自动封面：后台为缺封面的新游戏生成系统货架图标（幂等，已有封面秒过）。
  # 用户往 roms/easyrpg 放进新游戏后，下次打开本应用即自动生成封面。
