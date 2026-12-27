@@ -40,6 +40,9 @@ class Card(unittest.TestCase):
                 target.chmod(0o755)
         for name in ("VERSION", "launch.sh", "menu.py", "start.sh", "stop.sh", "CananaFileManager.py"):
             (self.share / "filemanager" / name).write_text("bundled")
+        (self.share / "ons/assets").mkdir()
+        for name in ("launch.sh", "assets/icon-256.png", "VERSION"):
+            (self.share / "ons" / name).write_text("2.0.0")
         for ext in ("so", "info"):
             (self.share / "ons" / ("onsyuri_libretro." + ext)).write_text("core")
 
@@ -49,7 +52,7 @@ class Card(unittest.TestCase):
             for app in [*self.g["APPS"], "onscripter"]:
                 self.main(action, app)
             paths = ET.parse(self.xml).findall("game/path")
-            self.assertEqual(len(paths), 1 if action == "del" else 6)
+            self.assertEqual(len(paths), 1 if action == "del" else 7)
             self.assertEqual(paths[0].text, "./Store.sh")
         self.assertFalse(list(self.tiles.glob("*.sh")))
         self.assertNotIn("[ons]", (self.conf / "systems.conf").read_text())
@@ -164,6 +167,62 @@ class Card(unittest.TestCase):
         subprocess.run(["python3", tool, new, old], check=True)
         self.assertEqual((old / "Save01.LSD").read_bytes(), b"player")
         self.assertEqual((old / "RPG_RT.ldb").read_bytes(), b"new")
+
+    def test_ons_store_handoff(self):
+        folder = self.data / "store/apps/onsyuri"
+        core = self.data / "retroarch/cores/onsyuri_libretro.so"
+        core.parent.mkdir(parents=True)
+        core.write_text("core")
+        core.with_suffix(".info").write_text("core")
+        systems = self.conf / "systems.conf"
+        systems.write_text(self.g["LEGACY_ONS"])
+        for _ in range(2):
+            self.main("migrate-ons")
+        self.assertEqual((folder / "VERSION").read_text(), "2.0.0")
+        game = self.data / "roms/ons/0.txt"
+        save = self.data / "saves/ons/save.dat"
+        save.parent.mkdir(parents=True)
+        game.write_text("game")
+        save.write_text("save")
+        import shutil
+        src = shutil.copytree(self.share / "ons", self.data / "download")
+        (src / "VERSION").write_text("2.0.1")
+        (src / core.name).write_text("new")
+        self.main("store-ons-add", src)
+        with self.assertRaises(ValueError):
+            self.main("store-ons-add", self.share / "ons")
+        core.unlink()
+        self.main("add", "onscripter")
+        self.assertEqual(core.read_text(), "new")
+        self.assertEqual(systems.read_text().strip(), self.g["STANDARD"].strip())
+        self.assertEqual(len(ET.parse(self.xml).findall("game/path")), 1)
+        self.main("del", "onscripter")
+        self.assertFalse(folder.exists())
+        self.assertFalse(core.exists())
+        self.assertEqual(game.read_text(), "game")
+        self.assertEqual(save.read_text(), "save")
+        self.main("store-ons-add", src)
+        self.assertEqual(core.read_text(), "new")
+
+    def test_ons_store_conflict_and_rollback(self):
+        src = self.share / "ons"
+        systems = self.conf / "systems.conf"
+        systems.write_text(self.g["STORE_ONS"])
+        self.main("store-ons-add", src)
+        self.assertEqual(systems.read_text(), self.g["STORE_ONS"])
+        core = self.data / "retroarch/cores/onsyuri_libretro.so"
+        (src / "VERSION").write_text("2.1.0")
+        (src / core.name).write_text("next")
+        with patch.object(subprocess, "run", side_effect=OSError("menu")):
+            with self.assertRaises(OSError):
+                self.main("store-ons-add", src)
+        self.assertEqual(core.read_text(), "core")
+        self.assertEqual((self.data / "store/apps/onsyuri/VERSION").read_text(), "2.0.0")
+        core.write_text("custom")
+        with self.assertRaises(ValueError):
+            self.main("store-ons-add", src)
+        self.main("del", "onscripter")
+        self.assertEqual(core.read_text(), "custom")
 
     def test_ons_clocks(self):
         systems = self.conf / "systems.conf"

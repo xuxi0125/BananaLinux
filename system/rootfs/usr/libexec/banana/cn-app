@@ -274,6 +274,18 @@ def repair(block):
     return block
 
 
+STORE_ONS = (HEADER.replace("/data/roms/ons", "ons") + "ext = dat txt nt2 nt3 ons\nrun = "
+             + RUN + " %ROM%\nperf = performance\nalways = yes\n")
+ONS_FILES = ("onsyuri_libretro.so", "onsyuri_libretro.info", "launch.sh", "assets/icon-256.png", "VERSION")
+
+
+def ons_version(root):
+    value = (root / "VERSION").read_bytes().strip()
+    if not re.fullmatch(rb"\d+(?:\.\d+)*", value):
+        raise ValueError("invalid ONS version")
+    return tuple(map(int, value.split(b".")))
+
+
 def migrate_ons():
     path = CONF / "systems.conf"
     text = (read(path) or b"").decode()
@@ -282,29 +294,60 @@ def migrate_ons():
         return
     match = matches[0]
     block = match.group()
-    if block.replace("\r\n", "\n").strip() == STANDARD.strip():
+    # Register only complete, known wizard installations. Never resurrect an
+    # uninstalled core or relabel a hand-installed build on boot.
+    folder = DATA / "store/apps/onsyuri"
+    if (not (folder / "VERSION").exists() and not (TILES / "ONScripter.sh").exists()
+            and all(read(DATA / "retroarch/cores" / name) == (SHARE / "ons" / name).read_bytes()
+                    for name in ONS_FILES[:2])):
+        with transaction() as change:
+            ons(True, change)
+        return
+    if repair(block).strip() == block.replace("\r\n", "\n").strip():
         return
     with transaction() as change:
         change(path, (text[:match.start()] + repair(block) + text[match.end():]).encode())
 
 
 def owned_section(block):
-    return repair(block).strip() == STANDARD.strip()
+    return repair(block).strip() in (STANDARD.strip(), STORE_ONS.strip())
 
 
-def ons(install, change):
+def ons(install, change, source=None):
     systems = CONF / "systems.conf"
     settings = CONF / "settings.conf"
     text = (read(systems) or b"").decode()
     prefs = (read(settings) or b"").decode()
     match = SECTION.search(text)
-    if not match and not install:
+    folder = DATA / "store/apps/onsyuri"
+    bundled = SHARE / "ons"
+    existing = (folder / "VERSION").exists()
+    tile_path = TILES / "ONScripter.sh"
+    script = store_tile("ONScripter Yuri", folder)
+    if read(tile_path) not in (None, script) or len(SECTION.findall(text)) > 1:
+        raise ValueError("ambiguous ONS installation")
+    if (folder.is_symlink() or (folder / "assets").is_symlink()
+            or any((folder / name).is_symlink() for name in ONS_FILES)):
+        raise ValueError("linked ONS package")
+    if not existing and any((folder / name).exists() for name in (*ONS_FILES, "install.sh", "uninstall.sh")):
+        raise ValueError("unversioned ONS package")
+    if not match and not install and not existing:
         return
     block = match.group() if match else ""
     if match and not owned_section(block):
-        if install:
+        if install and source is None:
             return
         raise ValueError("custom ONS system")
+    payload = source or bundled
+    if existing and install and ons_version(folder) > ons_version(payload):
+        if source is not None:
+            raise ValueError("ONS downgrade refused")
+        payload = folder
+    if install:
+        ons_version(payload)
+        for name in ONS_FILES:
+            if not (payload / name).is_file() or not (payload / name).stat().st_size:
+                raise ValueError("empty ONS package file")
     ownership = CONF / ".cn-ons-owned"
     # cn5 installed these three files/keys together. Track prior user files
     # explicitly on fresh installs, so disabling never takes those away.
@@ -322,22 +365,54 @@ def ons(install, change):
             owned.add("setting")
             prefs += "\ncore.ons = onsyuri\n"
     else:
-        text = text[:match.start()] + text[match.end():]
+        if match:
+            text = text[:match.start()] + text[match.end():]
         if "setting" in owned:
             prefs = CORE.sub("", prefs)
+    register = True
     for ext in ("so", "info"):
         name = "onsyuri_libretro." + ext
-        src = (SHARE / "ons" / name).read_bytes()
+        old = read(folder / name) if existing else read(bundled / name)
+        src = (payload / name).read_bytes() if install else None
         dest = DATA / "retroarch/cores" / name
         previous = read(dest)
         if install and previous is None:
             owned.add(ext)
             change(dest, src)
-        elif not install and ext in owned and previous == src:
-            change(dest, None)
+        elif ext in owned and previous == old:
+            change(dest, src)
+        elif install and previous != src:
+            if source is not None or existing:
+                raise ValueError("custom ONS core")
+            # Legacy wizard supports a pre-existing custom core. Never
+            # advertise the bundled version for such an installation.
+            register = False
     change(ownership, " ".join(sorted(owned)).encode() if install else None)
     change(systems, text.encode())
     change(settings, prefs.encode())
+    if not register or (not install and not existing and not tile_path.exists()):
+        return
+    for name in ONS_FILES:
+        change(folder / name, (payload / name).read_bytes() if install else None,
+               0o755 if name == "launch.sh" else 0o644)
+    # Never invoke the old standalone hooks (they remove unrelated data).
+    for name, action in (("install.sh", "add"), ("uninstall.sh", "del")):
+        hook = f"#!/bin/sh\nexec /usr/libexec/banana/cn-app {action} onscripter\n"
+        change(folder / name, hook.encode() if install else None, 0o755)
+    change(tile_path, script if install else None, 0o755)
+    args = (["add", tile_path.name, "ONScripter Yuri", "ONScripter.png", "视觉小说模拟器"]
+            if install else ["del", tile_path.name])
+    subprocess.run([LIB / "cn-gamelist-sync", *args], check=True)
+
+
+def cleanup_ons():
+    # Only empty directories, after transaction backups are gone.
+    folder = DATA / "store/apps/onsyuri"
+    for path in (folder / "assets", folder):
+        try:
+            path.rmdir()
+        except OSError:
+            pass
 
 
 EASY_VERSION = b"0.8.0"
@@ -705,6 +780,10 @@ def done():
 
 
 def main(action, app=None):
+    if action == "store-ons-add":
+        with transaction() as change:
+            ons(True, change, Path(app))
+        return
     if action == "migrate-catalog":
         return migrate_catalog()
     if action == "migrate-ons":
@@ -726,6 +805,8 @@ def main(action, app=None):
             easyrpg(action == "add", change)
         else:
             tile(app, action == "add", change)
+    if app == "onscripter" and action == "del":
+        cleanup_ons()
 
 
 if __name__ == "__main__":

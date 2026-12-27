@@ -73,7 +73,7 @@ def check_zip(path, root, version, name, app=None):
         elif name == "CananaFileManager":
             required.update(("CananaFileManager.py", "menu.py", "start.sh", "stop.sh"))
         elif name == "ONScripter Yuri":
-            required.add("onsyuri_libretro.so")
+            required.update(("onsyuri_libretro.so", "onsyuri_libretro.info", "launch.sh", "assets/icon-256.png"))
         # Discover new standalone ELF helpers, including ones absent from the catalog.
         for rel, member in files.items():
             if rel.startswith("bin/") and ".so" not in Path(rel).name:

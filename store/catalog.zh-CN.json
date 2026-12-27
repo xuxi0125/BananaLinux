@@ -131,7 +131,7 @@
   },
   "onsyuri": {
     "summary": "用 ONScripter Yuri 运行视觉小说，支持 GBK 中文游戏。",
-    "description": "安装时会将核心复制到 /data/retroarch/cores/ 并注册 ONScripter 机种。游戏放入 roms/ons。若已通过国区向导安装，请避免重复安装。",
+    "description": "安装时会将核心复制到 /data/retroarch/cores/ 并注册 ONScripter 机种。游戏放入 roms/ons。支持商店接管的国区固件可直接更新向导安装的版本。旧固件请避免重复安装。",
     "genre": "模拟器"
   },
   "bananadeck": {
