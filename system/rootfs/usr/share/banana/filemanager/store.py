@@ -243,7 +243,7 @@ def _merge_zh(catalog, zh):
         if isinstance(zh, dict):
             t = zh.get(a.get("id"))
             if isinstance(t, dict):
-                for k in ("summary", "description", "name"):
+                for k in ("summary", "description", "name", "genre"):
                     if t.get(k):
                         a[k] = t[k]
         if a.get("icon"):

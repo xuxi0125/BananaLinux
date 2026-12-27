@@ -18,17 +18,30 @@ class StoreChinese(unittest.TestCase):
     def test_list(self):
         apps = json.loads((HERE / "catalog.json").read_text(encoding="utf8"))["apps"]
         strings = json.loads((HERE / "catalog.zh-CN.json").read_text(encoding="utf8"))
-        rows = [dict(a, have="", new="1.2.3", state="available") for a in apps]
-        rows.append(dict(id="untranslated", name="New", summary="New app", genre="Tool"))
+        apps.append(dict(id="untranslated", name="New", summary="New app", genre="Tool",
+                         description="Original"))
+
+        def cli_list():
+            rows = [dict(a, have="", new="1.2.3", state="available")
+                    for a in cfm._load_catalog()["apps"]]
+            return rows, {a["id"]: a.get("description", "") for a in rows}, {}, 0, ""
+
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True), patch.multiple(
-                cfm, CACHE_DIR=tmp, PACKAGED_CATALOG=str(HERE / "catalog.json"),
-                CATALOG_CACHE=str(Path(tmp) / "catalog.json"), _find_cli=lambda: "store",
-                _cli_list=lambda: (rows, {"untranslated": "Original"}, {}, 0, ""),
-                _extras=lambda ids: []):
+                cfm, CN_WORK_DIR=tmp, CN_WORK_CATALOG=str(Path(tmp) / "catalog.json"),
+                CN_CATALOG_LOCAL=str(HERE / "catalog.json"),
+                CN_CATALOG_ZH_LOCAL=str(HERE / "catalog.zh-CN.json"),
+                _find_cli=lambda: "store", _cli_list=cli_list, _extras=lambda ids: []):
             def listing():
                 return json.loads(cfm.api_list()[2])["apps"]
+
+            def refresh(translations):
+                raw = json.dumps({"apps": apps}).encode()
+                with patch.object(cfm, "_fetch", side_effect=[raw, json.dumps(translations).encode()]):
+                    self.assertTrue(cfm._fetch_cn_catalog()[0])
+
+            refresh(strings)
             result = listing()
-            self.assertEqual(len(result), len(rows))
+            self.assertEqual(len(result), len(apps))
             for app in result[:-1]:
                 if app["id"] in strings:
                     for key, field in (("genre", "genre"), ("summary", "summary"), ("desc", "description")):
@@ -37,13 +50,12 @@ class StoreChinese(unittest.TestCase):
                 self.assertEqual(app["new"], "1.2.3")
             self.assertEqual(result[-1]["desc"], "Original")
             self.assertEqual(result[-1]["summary"], "New app")
-            with patch.object(cfm, "_fetch", return_value=b'{"untranslated":{"summary":"Updated","new":"9"}}'):
-                cfm._refresh_zh()
-            with patch.object(cfm, "_fetch", return_value=b'bad'):
-                cfm._refresh_zh()
+            refresh({"untranslated": {"summary": "Updated", "new": "9"}})
+            with patch.object(cfm, "_fetch", return_value=b"bad"):
+                self.assertFalse(cfm._fetch_cn_catalog()[0])
             self.assertEqual(listing()[-1]["summary"], "Updated")
             self.assertEqual(listing()[-1]["desc"], "Original")
-            self.assertNotIn("new", cfm._store_zh()["untranslated"])
+            self.assertNotIn("new", cfm._catalog_map()["untranslated"])
 
 
 if __name__ == "__main__":
