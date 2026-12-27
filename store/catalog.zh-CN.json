@@ -105,9 +105,9 @@
     "description": "PocketMZ 是面向 RG DS Plus 的 RPG Maker MV/MZ 游戏运行器和双屏启动器，需要 BananaOS 0.6.0 或更高版本。上屏显示游戏，下屏提供触控板、游戏菜单和变速等操作。支持收藏、游玩时长统计、状态标签、封面与截图轮播，也可为每款游戏单独设置按键和灵敏度。\n\n将游戏放入任一张存储卡的 roms/rpgmaker 目录，优先扫描第二张卡。存档和备份位于游戏所在卡的 roms/savestates/rpgmz 目录。商店更新保留设置、单独的游戏配置和本地游戏库。"
   },
   "easyrpg": {
-    "summary": "仅支持 RG DS Plus。运行 RPG Maker 2000/2003 游戏，支持中文游戏列表和游戏内设置。",
+    "summary": "支持 RG DS 与 RG DS Plus。APPDSUI 双屏选择器、114 款游戏离线图标与中文简介，上屏游玩、按 X 切换下屏原生菜单。",
     "genre": "模拟器",
-    "description": "基于 EasyRPG Player 0.8.1.1 的双屏游戏播放器，适配 RG DS Plus 的 1024×768 屏幕。首次启动可选择中文或英文。将游戏放入任一张存储卡的 roms/easyrpg 目录，支持游戏文件夹、ZIP、LZH 和 SquashFS 镜像，可读取 RPG_RT.ini 中的 GBK 中文标题。\n\n游戏中长按 Home 打开设置，调整着色器、画面缩放和按键。长按 Select 重启游戏，退出后返回游戏列表。商店版与国区向导内置版共用安装目录。建议使用 0.6.9 或更高版本，以保留已有的自定义模拟核心和封面。"
+    "description": "基于 EasyRPG Player 0.8.2，支持在 RG DS 和 RG DS Plus 上运行 RPG Maker 2000/2003 游戏。将游戏放入任一张存储卡的 roms/easyrpg 目录，可使用游戏文件夹、ZIP、LZH 或 SquashFS 镜像。\n\nAPPDSUI 双屏选择器在上屏以三列网格展示游戏图标，下屏显示游戏名称、作者、中文简介和按键提示。内置 114 款游戏的离线图标、封面与简介，支持读取 RPG_RT.ini 中的 GBK 中文标题。\n\n游戏在上屏运行。按 X 暂停并在下屏打开原生菜单，按 B 返回，长按 Select 重启游戏。退出游戏后回到选择器。商店版与国区安装向导内置版共用安装目录，更新或卸载时保留游戏和存档。"
   },
   "bananos-pc98": {
     "summary": "PC-98（NEC PC-9801）模拟器，双屏游玩：上屏显示游戏画面，下屏为触摸键盘与触摸板。",
