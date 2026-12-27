@@ -22,6 +22,8 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /buildroot/package/*/*.mk
+            /store/catalog.json
+            /system/rootfs/usr/libexec/banana/cn-app
             /system/rootfs/usr/share/banana/*/VERSION
           persist-credentials: false
       - name: Compare bundled versions with stable releases
